@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>普段Java / Kotlinな自分が、改めて「Ruby」を覗いてみた</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans JP & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Hiragino Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Fira Code"', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#090e1a',
+              900: '#0f172a',
+              800: '#1e293b',
+              700: '#334155',
+            },
+            ruby: {
+              500: '#e11d48',
+              400: '#fb7185',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070b14;
+      color: #f8fafc;
+      font-family: "Noto Sans JP", "Hiragino Sans", sans-serif;
+      user-select: none;
+    }
+
+    /* 16:9 仮想スライドステージ (1280x720) */
+    #stage-wrapper {
+      position: relative;
+      width: 100vw;
+      height: calc(100vh - 56px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #172036 0%, #070b14 80%);
+    }
+
+    #slide-stage {
+      width: 1280px;
+      height: 720px;
+      position: relative;
+      background-color: #0f172a;
+      border-radius: 16px;
+      box-shadow: 0 25px 70px -15px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(148, 163, 184, 0.14);
+      overflow: hidden;
+      transform-origin: center center;
+      flex-shrink: 0;
+    }
+
+    /* スライド共通・トランジション */
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 44px 56px 40px 56px;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(36px) scale(0.985);
+      transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                  visibility 0.38s;
+      background: linear-gradient(145deg, #0f172a 0%, #111c33 55%, #0d1426 100%);
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0) scale(1);
+      z-index: 10;
+    }
+
+    .slide.prev-exit {
+      opacity: 0;
+      transform: translateX(-36px) scale(0.985);
+      z-index: 5;
+    }
+
+    /* 背景装飾グリッド */
+    .bg-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* コードブロックの選択許可 */
+    pre, code {
+      user-select: text;
+      font-family: "JetBrains Mono", "Fira Code", monospace;
+    }
+
+    /* シンタックスハイライト用カラー */
+    .tok-kw { color: #f472b6; font-weight: 600; }
+    .tok-type { color: #38bdf8; }
+    .tok-fn { color: #60a5fa; }
+    .tok-str { color: #34d399; }
+    .tok-num { color: #fbbf24; }
+    .tok-cm { color: #64748b; font-style: italic; }
+    .tok-ruby { color: #fb7185; font-weight: 600; }
+
+    /* カスタムスクロールバー（モーダル・ノート用） */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- 上部プログレスバー -->
+  <div class="fixed top-0 left-0 right-0 h-1 bg-slate-800/80 z-50">
+    <div id="progress-bar" class="h-full bg-gradient-to-r from-ruby-500 via-ruby-400 to-sky-400 transition-all duration-300" style="width: 8.33%;"></div>
+  </div>
+
+  <!-- メインステージラッパー -->
+  <main id="stage-wrapper">
+    <div id="slide-stage" class="bg-grid-pattern">
+
+      <!-- =========================================================
+           SLIDE 1: タイトル (0.5分)
+      ========================================================= -->
+      <section class="slide active !p-0" data-title="タイトル" data-time="0.5分"
+        data-note="みなさんこんにちは！今日は15分ほどお時間をいただいて『普段Java / Kotlinな自分が、改めてRubyを覗いてみた』というテーマでお話しします。今日のゴールはRubyを完全理解することではなく、普段使っている言語との違いを通して『Rubyってこういう思想なんだ、面白いな』と興味を持ってもらうことです。気楽に聞いてください！">
+        <div class="relative w-full h-full flex items-center">
+          <!-- 背景ヒーロー画像 -->
+          <img
+            src="watermarked_img_2087310141477578459.jpg"
+            alt="Rubyの世界観イメージ"
+            onerror="this.src='https://placehold.co/1280x720/0f172a/fb7185?text=Ruby+Presentation'"
+            class="absolute inset-0 w-full h-full object-cover opacity-55"
+          />
+          <!-- グラデーションオーバーレイ -->
+          <div class="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-900/85 to-slate-900/35"></div>
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/40"></div>
+
+          <!-- 左側コンテンツ -->
+          <div class="relative z-10 max-w-3xl pl-16 pr-8 py-12 flex flex-col justify-between h-full">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-ruby-500/20 border border-ruby-400/40 text-ruby-400 text-sm font-bold tracking-wide">
+                <span class="w-2 h-2 rounded-full bg-ruby-400 animate-pulse"></span>
+                社内勉強会 / 15min Tech Talk
+              </span>
+              <span class="px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700 text-sky-400 text-xs font-mono">
+                Java / Kotlin Team Edition
+              </span>
+            </div>
+
+            <div class="my-auto space-y-6">
+              <h1 class="text-5xl font-black leading-tight tracking-tight text-white drop-shadow-lg">
+                普段 <span class="text-sky-400">Java / Kotlin</span> な自分が、<br />
+                改めて <span class="text-transparent bg-clip-text bg-gradient-to-r from-ruby-400 to-rose-300">「Ruby」</span> を覗いてみた
+              </h1>
+              <p class="text-2xl font-medium text-slate-300 leading-relaxed">
+                〜Railsの爆発力と、ちょっと怖い「強すぎる自由」〜
+              </p>
+
+              <!-- ゴールバッジ -->
+              <div class="mt-8 inline-flex items-start gap-3.5 px-5 py-4 rounded-2xl bg-slate-900/85 border border-ruby-500/40 backdrop-blur-md shadow-xl max-w-2xl">
+                <div class="w-9 h-9 rounded-xl bg-ruby-500/20 border border-ruby-400/40 flex items-center justify-center shrink-0 mt-0.5">
+                  <svg class="w-5 h-5 text-ruby-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                  </svg>
+                </div>
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-ruby-400 mb-0.5">Today's Goal</div>
+                  <div class="text-base text-slate-100 font-medium">
+                    完全理解ではなく、<span class="text-ruby-300 font-bold">「Rubyってこういう思想なんだ、面白いな」</span>と興味を持ってもらうこと
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-6 text-sm text-slate-400">
+              <span>発表テーマ：Ruby 概要・歴史・Rails・メタプログラミング</span>
+              <span class="text-slate-600">|</span>
+              <span class="font-mono text-slate-300">目安：15分（全12スライド）</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 2: 導入：きっかけと自分の立ち位置 (1.0分)
+      ========================================================= -->
+      <section class="slide" data-title="導入：きっかけと立ち位置" data-time="1.0分"
+        data-note="なぜRubyを選んだかというちょっとした小話から。自分に縁がある島根県松江市が、実はRubyの生みの親・まつもとゆきひろさんの拠点で『Rubyの聖地』なんです。ただ自分自身は数年前に学校の授業で少し触ったきりのほぼ未経験。だからこそ、普段のJava/Kotlinエンジニア視点での素朴な驚きと『まだ分からない境界線』をそのまま共有します。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">01 / INTRODUCTION</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">きっかけは松江の縁。ほぼ未経験目線で調べてみた</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.0分</span>
+        </div>
+
+        <div class="grid grid-cols-12 gap-7 flex-1 min-h-0">
+          <!-- 左カラム：2枚の整理カード -->
+          <div class="col-span-7 flex flex-col justify-center gap-5">
+            <div class="p-6 rounded-2xl bg-slate-800/75 border border-slate-700/80 shadow-lg">
+              <div class="flex items-center gap-3 mb-3">
+                <span class="w-9 h-9 rounded-xl bg-ruby-500/20 border border-ruby-400/30 flex items-center justify-center text-ruby-400 font-bold text-lg">🏯</span>
+                <div>
+                  <div class="text-xs font-mono text-ruby-400 uppercase">Small Talk</div>
+                  <h3 class="text-xl font-bold text-white">選んだ理由（小話）</h3>
+                </div>
+              </div>
+              <p class="text-slate-200 text-base leading-relaxed">
+                自分に縁がある<strong class="text-white">島根県松江市</strong>が、実はRubyの生みの親（まつもとゆきひろ氏）の拠点＝<span class="text-ruby-400 font-bold">「Rubyの聖地」</span>だった。
+              </p>
+              <p class="text-slate-400 text-sm mt-2">
+                「せっかく縁のある土地の言語だし、普段の業務言語と比べながらちゃんと知ってみたい」と思ったのが出発点。
+              </p>
+            </div>
+
+            <div class="p-6 rounded-2xl bg-slate-800/75 border border-sky-500/30 shadow-lg">
+              <div class="flex items-center gap-3 mb-3">
+                <span class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-400 font-bold text-lg">🧭</span>
+                <div>
+                  <div class="text-xs font-mono text-sky-400 uppercase">My Stance</div>
+                  <h3 class="text-xl font-bold text-white">自分の立ち位置（ほぼ未経験目線）</h3>
+                </div>
+              </div>
+              <p class="text-slate-200 text-base leading-relaxed">
+                数年前に学校の授業で少し触ったきりの<strong class="text-sky-300">ほぼ未経験</strong>。
+              </p>
+              <p class="text-slate-300 text-sm mt-2 leading-relaxed">
+                だからこそ、普段の <span class="font-mono text-sky-400">Java / Kotlin</span> 視点での<strong class="text-white">「素朴な驚き」</strong>と<strong class="text-amber-300">「まだ分からないこと」</strong>を飾らずそのまま共有します。
+              </p>
+            </div>
+          </div>
+
+          <!-- 右カラム：松江ビジュアル -->
+          <div class="col-span-5 flex flex-col">
+            <div class="relative flex-1 rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-900">
+              <img
+                src="watermarked_img_5964296246923575469.jpg"
+                alt="松江城・宍道湖とルビーのイラスト"
+                onerror="this.src='https://placehold.co/600x700/1e293b/fb7185?text=Ruby+City+Matsue'"
+                class="w-full h-full object-cover"
+              />
+              <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent p-5">
+                <div class="text-xs font-mono text-ruby-400 tracking-wider">RUBY CITY MATSUE</div>
+                <div class="text-sm font-medium text-slate-200 mt-0.5">松江城・宍道湖の街から世界へ広がった言語</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 3: Rubyの概要 (1.0分)
+      ========================================================= -->
+      <section class="slide" data-title="Rubyの概要" data-time="1.0分"
+        data-note="ではRubyとはどんな言語か。一言でいうと『機械の効率より、人間の楽しさを最優先する言語』です。1995年に日本で生まれたオープンソースのオブジェクト指向スクリプト言語で、Developer Happinessを設計の軸にしています。厳格に縛るJava/Kotlinとはかなり対照的な思想です。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">02 / OVERVIEW</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">Rubyの最優先事項は「機械の効率」より「人間の楽しさ」</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.0分</span>
+        </div>
+
+        <!-- 上段：3つの基本ポイント -->
+        <div class="grid grid-cols-3 gap-4 mb-6">
+          <div class="p-4 rounded-xl bg-slate-800/70 border border-slate-700/80">
+            <div class="text-xs font-mono text-ruby-400 mb-1">ORIGIN</div>
+            <div class="text-base font-bold text-white mb-1">日本発のオブジェクト指向言語</div>
+            <p class="text-sm text-slate-300 leading-relaxed">1995年に日本で公開されたオープンソースのスクリプト言語。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-800/70 border border-ruby-500/40">
+            <div class="text-xs font-mono text-ruby-400 mb-1">PHILOSOPHY</div>
+            <div class="text-base font-bold text-white mb-1">Developer Happiness</div>
+            <p class="text-sm text-slate-300 leading-relaxed">設計思想の軸は「ストレスなく、楽しくプログラミングできること」。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-800/70 border border-slate-700/80">
+            <div class="text-xs font-mono text-ruby-400 mb-1">STYLE</div>
+            <div class="text-base font-bold text-white mb-1">自然言語に近い書き心地</div>
+            <p class="text-sm text-slate-300 leading-relaxed">厳格なルールで縛るより、人間が直感的に書ける表現力を重視。</p>
+          </div>
+        </div>
+
+        <!-- 下段：対比図解 -->
+        <div class="flex-1 rounded-2xl bg-slate-900/80 border border-slate-700/80 p-6 flex items-center justify-between gap-6">
+          <!-- 左：機械の厳格さ -->
+          <div class="flex-1 h-full rounded-xl bg-sky-950/40 border border-sky-500/35 p-5 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs font-mono font-bold">Java / Kotlin 寄り</span>
+              <svg class="w-7 h-7 text-sky-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-2xl font-extrabold text-sky-300 mb-2">機械の厳格さ・安全性</h3>
+              <ul class="space-y-1.5 text-sm text-slate-200">
+                <li>• 静的型付けによる事前の厳密チェック</li>
+                <li>• コンパイル最適化・高い実行速度</li>
+                <li>• 誰が書いてもブレにくい堅牢な構造</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- 中央 VS バッジ -->
+          <div class="flex flex-col items-center justify-center shrink-0 px-2">
+            <div class="w-14 h-14 rounded-full bg-slate-800 border-2 border-slate-600 flex items-center justify-center font-mono font-black text-lg text-slate-200 shadow-lg">
+              VS
+            </div>
+            <div class="text-xs text-slate-400 mt-2 font-mono">設計の重心</div>
+          </div>
+
+          <!-- 右：人間の楽しさ -->
+          <div class="flex-1 h-full rounded-xl bg-rose-950/40 border border-ruby-500/50 p-5 flex flex-col justify-between shadow-lg shadow-ruby-500/10">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-lg bg-ruby-500/25 text-ruby-300 text-xs font-mono font-bold">Ruby の思想</span>
+              <svg class="w-7 h-7 text-ruby-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-2xl font-extrabold text-ruby-300 mb-2">人間の楽しさ・表現力</h3>
+              <ul class="space-y-1.5 text-sm text-slate-100">
+                <li>• 思考を止めずに直感的に書ける柔軟さ</li>
+                <li>• 少ない記述量でやりたいことを表現</li>
+                <li>• プログラマを信頼して強い自由を渡す</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 4: Rubyの歴史 (1.0分)
+      ========================================================= -->
+      <section class="slide" data-title="Rubyの歴史" data-time="1.0分"
+        data-note="歴史をざっくり4ステップで振り返ります。1993年に開発が始まり、1995年に初公開。最初は日本のコミュニティを中心にじわじわ広がっていましたが、最大の転機は2004年の『Ruby on Rails』の登場です。これをきっかけに世界中のWeb開発現場で一気にブレイクしました。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">03 / HISTORY</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">日本発の言語が、2004年の「ある事件」で世界標準へ</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.0分</span>
+        </div>
+
+        <!-- 4ステップ横向き年表 -->
+        <div class="flex-1 flex flex-col justify-center">
+          <div class="relative">
+            <!-- 接続ライン -->
+            <div class="absolute top-10 left-12 right-12 h-1 bg-gradient-to-r from-slate-700 via-ruby-500 to-sky-400 rounded-full"></div>
+
+            <div class="grid grid-cols-4 gap-5 relative z-10">
+              <!-- Step 1 -->
+              <div class="flex flex-col items-center">
+                <div class="w-20 h-20 rounded-2xl bg-slate-800 border-2 border-slate-600 flex flex-col items-center justify-center shadow-lg mb-5">
+                  <span class="text-xs font-mono text-slate-400">START</span>
+                  <span class="text-lg font-black font-mono text-white">1993</span>
+                </div>
+                <div class="w-full flex-1 p-5 rounded-2xl bg-slate-800/75 border border-slate-700/80">
+                  <h3 class="text-lg font-bold text-white mb-2">開発スタート</h3>
+                  <p class="text-sm text-slate-300 leading-relaxed">
+                    まつもとゆきひろ氏が「Perlより強力で、Pythonよりオブジェクト指向な言語」を目指して開発を開始。
+                  </p>
+                </div>
+              </div>
+
+              <!-- Step 2 -->
+              <div class="flex flex-col items-center">
+                <div class="w-20 h-20 rounded-2xl bg-slate-800 border-2 border-slate-500 flex flex-col items-center justify-center shadow-lg mb-5">
+                  <span class="text-xs font-mono text-slate-400">RELEASE</span>
+                  <span class="text-lg font-black font-mono text-white">1995</span>
+                </div>
+                <div class="w-full flex-1 p-5 rounded-2xl bg-slate-800/75 border border-slate-700/80">
+                  <h3 class="text-lg font-bold text-white mb-2">最初の公開 (0.95)</h3>
+                  <p class="text-sm text-slate-300 leading-relaxed">
+                    1995年12月に初公開。当初は日本の開発者コミュニティを中心にじわじわと人気が広がる。
+                  </p>
+                </div>
+              </div>
+
+              <!-- Step 3 (Highlight) -->
+              <div class="flex flex-col items-center">
+                <div class="w-20 h-20 rounded-2xl bg-ruby-500 border-2 border-ruby-300 flex flex-col items-center justify-center shadow-xl shadow-ruby-500/30 mb-5 scale-105">
+                  <span class="text-[10px] font-mono font-bold text-rose-100">TURNING PT</span>
+                  <span class="text-lg font-black font-mono text-white">2004</span>
+                </div>
+                <div class="w-full flex-1 p-5 rounded-2xl bg-rose-950/50 border-2 border-ruby-500/70 shadow-lg shadow-ruby-500/10">
+                  <div class="inline-block px-2 py-0.5 rounded bg-ruby-500/30 text-ruby-300 text-xs font-bold mb-1.5">大ブレイク</div>
+                  <h3 class="text-lg font-extrabold text-white mb-2">Ruby on Rails 登場</h3>
+                  <p class="text-sm text-slate-100 leading-relaxed">
+                    DHH氏によるWebフレームワークが登場。圧倒的な開発スピードで世界中のWeb現場へ一気に普及！
+                  </p>
+                </div>
+              </div>
+
+              <!-- Step 4 -->
+              <div class="flex flex-col items-center">
+                <div class="w-20 h-20 rounded-2xl bg-slate-800 border-2 border-sky-400 flex flex-col items-center justify-center shadow-lg mb-5">
+                  <span class="text-xs font-mono text-sky-400">NOW</span>
+                  <span class="text-lg font-black font-mono text-white">現在</span>
+                </div>
+                <div class="w-full flex-1 p-5 rounded-2xl bg-slate-800/75 border border-sky-500/35">
+                  <h3 class="text-lg font-bold text-white mb-2">現代の定番へ進化</h3>
+                  <p class="text-sm text-slate-300 leading-relaxed">
+                    Web開発の定番の1つとして成熟。Ruby 3系ではYJITによる高速化や、型定義（RBS）の導入など進化中。
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 5: Ruby on Rails ①：なぜ外せないのか (1.5分)
+      ========================================================= -->
+      <section class="slide" data-title="Ruby on Rails ①：爆速開発" data-time="1.5分"
+        data-note="Rubyを語る上で絶対に外せないのが『Ruby on Rails』です。『Rubyを使う＝Railsを使う』と言われるほど存在感が大きく、DBからルーティング、画面まで一式が標準で揃っています。GitHubやShopify、クックパッドなど名だたるサービスの立ち上げを支えてきた、まさに爆速開発の代名詞です。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">04 / RUBY ON RAILS (1/2)</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">Rubyを世界へ押し上げた「爆速開発」の代名詞</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.5分</span>
+        </div>
+
+        <div class="grid grid-cols-12 gap-7 flex-1 min-h-0">
+          <!-- 左カラム：テキスト＆実績 -->
+          <div class="col-span-7 flex flex-col justify-between gap-4">
+            <div class="space-y-4">
+              <div class="p-5 rounded-2xl bg-slate-800/75 border border-slate-700/80">
+                <h3 class="text-lg font-bold text-ruby-400 mb-1.5">フルスタックWebフレームワーク</h3>
+                <p class="text-slate-200 text-base leading-relaxed">
+                  「Rubyを使う＝Railsを使う」と言われるほど存在感が大きい。DB（<span class="font-mono text-ruby-300">ActiveRecord</span>）・ルーティング・画面（View）まで一式が標準装備されており、アイデアを最速で動くアプリにできる。
+                </p>
+              </div>
+
+              <!-- 一気通貫ミニ図解 -->
+              <div class="p-4 rounded-2xl bg-slate-900/90 border border-slate-700/80">
+                <div class="text-xs font-mono text-slate-400 mb-3 uppercase">All-in-One MVC Architecture</div>
+                <div class="flex items-center justify-between gap-2 text-center">
+                  <div class="flex-1 py-2.5 px-2 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-slate-200">Routing</div>
+                  <span class="text-ruby-400 font-bold">→</span>
+                  <div class="flex-1 py-2.5 px-2 rounded-xl bg-slate-800 border border-ruby-500/50 text-xs font-bold text-ruby-300">Controller</div>
+                  <span class="text-ruby-400 font-bold">→</span>
+                  <div class="flex-1 py-2.5 px-2 rounded-xl bg-slate-800 border border-sky-500/50 text-xs font-bold text-sky-300">Model (DB)</div>
+                  <span class="text-slate-500 font-bold">/</span>
+                  <div class="flex-1 py-2.5 px-2 rounded-xl bg-slate-800 border border-emerald-500/50 text-xs font-bold text-emerald-300">View</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 代表サービス実績タグ -->
+            <div class="p-5 rounded-2xl bg-slate-800/60 border border-slate-700/80">
+              <div class="text-xs font-mono text-slate-400 mb-3 uppercase">Famous Services Built with Rails</div>
+              <div class="flex flex-wrap gap-2.5">
+                <span class="px-4 py-2 rounded-xl bg-slate-900 border border-slate-600 text-white font-bold text-sm">GitHub</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-900 border border-emerald-500/40 text-emerald-300 font-bold text-sm">Shopify</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-900 border border-amber-500/40 text-amber-300 font-bold text-sm">クックパッド</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-300 font-bold text-sm">Airbnb / Basecamp</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-2.5">世界的・国内の有名サービスの立ち上げと急成長を支えてきた実績</p>
+            </div>
+          </div>
+
+          <!-- 右カラム：Rails爆速開発ビジュアル -->
+          <div class="col-span-5 flex flex-col">
+            <div class="relative flex-1 rounded-2xl overflow-hidden border border-ruby-500/35 shadow-2xl bg-slate-900">
+              <img
+                src="watermarked_img_8211983348245718403.jpg"
+                alt="Ruby on Rails 爆速開発イメージ"
+                onerror="this.src='https://placehold.co/600x700/1e293b/fb7185?text=Ruby+on+Rails'"
+                class="w-full h-full object-cover"
+              />
+              <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent p-5">
+                <div class="text-xs font-mono text-ruby-400">RAPID DEVELOPMENT</div>
+                <div class="text-sm font-medium text-slate-200 mt-0.5">レールに乗るだけで、Webアプリが一気に組み上がる</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 6: Ruby on Rails ②：Spring Bootにも通じる2大思想 (1.5分)
+      ========================================================= -->
+      <section class="slide" data-title="Railsの2大思想：CoCとDRY" data-time="1.5分"
+        data-note="Railsが現代のWeb開発に定着させた2つの有名な思想が『CoC（設定より規約）』と『DRY（同じことを繰り返さない）』です。大量の設定XMLを書かずに決まった場所に置けば動くという考え方は、実は私たちが普段使っているSpring Bootの自動構成の快適さにも直結している源流なんです。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">05 / RUBY ON RAILS (2/2)</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">RailsがWeb開発の常識にした「CoC」と「DRY」</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.5分</span>
+        </div>
+
+        <!-- 2カラムカード -->
+        <div class="grid grid-cols-2 gap-6 flex-1 min-h-0 mb-5">
+          <!-- CoC -->
+          <div class="p-6 rounded-2xl bg-slate-800/75 border border-ruby-500/40 flex flex-col justify-between">
+            <div>
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-ruby-500/20 text-ruby-300 font-mono text-xs font-bold mb-3">
+                Convention over Configuration
+              </div>
+              <h3 class="text-2xl font-black text-white mb-3">CoC（設定より規約）</h3>
+              <p class="text-slate-200 text-base leading-relaxed">
+                大量の設定ファイルを書く代わりに、<strong class="text-ruby-300">「決まった場所に決まった名前で置けば自動で動く」</strong>というルールを採用。
+              </p>
+            </div>
+            <div class="mt-4 p-3.5 rounded-xl bg-slate-900/90 border border-slate-700 font-mono text-xs text-slate-300">
+              <span class="text-slate-500"># 例：クラス名からテーブル名を自動推測</span><br />
+              class <span class="text-ruby-400">User</span> &lt; ApplicationRecord → <span class="text-emerald-400">users</span> テーブル
+            </div>
+          </div>
+
+          <!-- DRY -->
+          <div class="p-6 rounded-2xl bg-slate-800/75 border border-ruby-500/40 flex flex-col justify-between">
+            <div>
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-ruby-500/20 text-ruby-300 font-mono text-xs font-bold mb-3">
+                Don't Repeat Yourself
+              </div>
+              <h3 class="text-2xl font-black text-white mb-3">DRY（同じことを繰り返さない）</h3>
+              <p class="text-slate-200 text-base leading-relaxed">
+                重複する記述やボイラープレートを極限まで排除し、<strong class="text-ruby-300">変更箇所を1つに集約</strong>することで保守性と開発速度を両立。
+              </p>
+            </div>
+            <div class="mt-4 p-3.5 rounded-xl bg-slate-900/90 border border-slate-700 font-mono text-xs text-slate-300">
+              <span class="text-slate-500"># DBカラム定義を書かなくても自動で属性化</span><br />
+              user.<span class="text-sky-400">email</span> / user.<span class="text-sky-400">created_at</span> が即座に使える
+            </div>
+          </div>
+        </div>
+
+        <!-- 下部ハイライト：Spring Bootとの共通点 -->
+        <div class="p-5 rounded-2xl bg-gradient-to-r from-sky-950/80 via-slate-800/90 to-slate-800/80 border border-sky-400/50 flex items-center gap-4 shadow-lg">
+          <div class="w-12 h-12 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0 text-2xl">
+            🍃
+          </div>
+          <div>
+            <div class="text-xs font-mono font-bold text-sky-400 uppercase tracking-wider">Team Connection</div>
+            <div class="text-lg font-bold text-white mt-0.5">
+              私たちが普段使う <span class="text-sky-300">Spring Boot の自動構成（Auto Configuration）</span> の快適さにも通じる、現代Web開発の源流！
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 7: Java / Kotlinとの比較 ①：型の考え方 (1.5分)
+      ========================================================= -->
+      <section class="slide" data-title="比較 ①：型の考え方" data-time="1.5分"
+        data-note="ここからは普段使っているJava / KotlinとRubyを比較してみます。まず一番大きな違いは『型』です。Java/Kotlinはコンパイル時にミスを弾いてくれる静的型付け。一方Rubyは変数に型を書かず、必要なメソッドを持っていればOKという『ダックタイピング』の動的型付けです。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">06 / COMPARISON (1/2)</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">書く前に守るJava/Kotlin、動かして柔軟なRuby</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.5分</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-6 flex-1 min-h-0">
+          <!-- Java / Kotlin -->
+          <div class="p-6 rounded-2xl bg-slate-800/75 border-2 border-sky-500/40 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <span class="px-3.5 py-1 rounded-full bg-sky-500/20 text-sky-300 font-mono text-sm font-bold">Java / Kotlin</span>
+                <span class="text-xs font-mono text-slate-400">Static Typing</span>
+              </div>
+              <h3 class="text-2xl font-black text-white mb-4">静的型付け（事前チェック）</h3>
+              <ul class="space-y-3.5 text-base text-slate-200">
+                <li class="flex items-start gap-2.5">
+                  <span class="text-sky-400 font-bold mt-0.5">✓</span>
+                  <span>書く前に変数や引数の型を明確に定義する</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <span class="text-sky-400 font-bold mt-0.5">✓</span>
+                  <span><strong class="text-sky-300">コンパイラが実行前にミスを弾く</strong>安心感</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <span class="text-sky-400 font-bold mt-0.5">✓</span>
+                  <span>IDEの補完・リファクタリングが強力で、大規模・堅牢な設計に強い</span>
+                </li>
+              </ul>
+            </div>
+            <div class="mt-4 p-3.5 rounded-xl bg-sky-950/50 border border-sky-500/30 text-sm text-sky-200">
+              🛡️ 「壊れないこと・仕様の取り違えを防ぐこと」が得意
+            </div>
+          </div>
+
+          <!-- Ruby -->
+          <div class="p-6 rounded-2xl bg-slate-800/75 border-2 border-ruby-500/50 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <span class="px-3.5 py-1 rounded-full bg-ruby-500/20 text-ruby-300 font-mono text-sm font-bold">Ruby</span>
+                <span class="text-xs font-mono text-slate-400">Dynamic Typing</span>
+              </div>
+              <h3 class="text-2xl font-black text-white mb-4">動的型付け・ダックタイピング</h3>
+              <ul class="space-y-3.5 text-base text-slate-200">
+                <li class="flex items-start gap-2.5">
+                  <span class="text-ruby-400 font-bold mt-0.5">✓</span>
+                  <span>変数に型を書かない。コード量が劇的に短く試作が爆速</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <span class="text-ruby-400 font-bold mt-0.5">✓</span>
+                  <span><strong class="text-ruby-300">「アヒルのように鳴くならアヒル」</strong>＝型より「そのメソッドを持っているか」で判断</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <span class="text-amber-400 font-bold mt-0.5">!</span>
+                  <span class="text-amber-200/90">反面、実行してみるまで気づきにくいミス（NoMethodError等）も起きうる</span>
+                </li>
+              </ul>
+            </div>
+            <div class="mt-4 p-3.5 rounded-xl bg-rose-950/50 border border-ruby-500/35 text-sm text-rose-200">
+              🦆 「柔軟に素早く形にすること」が得意
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 8: Java / Kotlinとの比較 ②：書き味とオブジェクト指向 (1.5分)
+      ========================================================= -->
+      <section class="slide" data-title="比較 ②：書き味とオブジェクト指向" data-time="1.5分"
+        data-note="書き味を3言語で並べてみました。Rubyは純粋なオブジェクト指向なので、Javaのintのようなプリミティブ型がなく、数値の3すらオブジェクトです。だから『3.times』と数値のメソッドを呼び出せます。コレクション操作のブロック記法はKotlinのラムダ式に慣れていると意外と親しみやすいですよね。">
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">07 / COMPARISON (2/2)</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">数値すらオブジェクト。書き味はKotlinに少し似ている</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.5分</span>
+        </div>
+
+        <p class="text-slate-300 text-base mb-5">
+          Rubyは<strong class="text-white">純粋なオブジェクト指向</strong>（Javaの <code class="text-sky-300 bg-slate-800 px-1.5 py-0.5 rounded">int</code> のような例外がなく、<code class="text-ruby-300 bg-slate-800 px-1.5 py-0.5 rounded">1</code> も <code class="text-ruby-300 bg-slate-800 px-1.5 py-0.5 rounded">nil</code> も全部オブジェクト）。ブロック記法はKotlinのラムダ式に慣れていると親しみやすい。
+        </p>
+
+        <!-- 3言語コード比較パネル -->
+        <div class="grid grid-cols-3 gap-4 flex-1 min-h-0">
+          <!-- Java -->
+          <div class="rounded-2xl bg-slate-900 border border-slate-700 flex flex-col overflow-hidden">
+            <div class="px-4 py-2.5 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between">
+              <span class="font-mono text-sm font-bold text-sky-400">Java</span>
+              <span class="text-xs text-slate-400">明示的・堅実</span>
+            </div>
+            <pre class="p-4 text-[13px] leading-relaxed overflow-auto flex-1 text-slate-200"><code><span class="tok-kw">for</span> (<span class="tok-kw">int</span> i = <span class="tok-num">0</span>; i &lt; <span class="tok-num">3</span>; i++) {
+    <span class="tok-type">System</span>.out.<span class="tok-fn">println</span>(<span class="tok-str">"Hello"</span>);
+}
+
+<span class="tok-kw">var</span> evens = <span class="tok-type">List</span>.<span class="tok-fn">of</span>(<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>)
+    .<span class="tok-fn">stream</span>()
+    .<span class="tok-fn">filter</span>(n -&gt; n % <span class="tok-num">2</span> == <span class="tok-num">0</span>)
+    .<span class="tok-fn">toList</span>();</code></pre>
+          </div>
+
+          <!-- Kotlin -->
+          <div class="rounded-2xl bg-slate-900 border border-sky-500/40 flex flex-col overflow-hidden">
+            <div class="px-4 py-2.5 bg-slate-800/90 border-b border-sky-500/30 flex items-center justify-between">
+              <span class="font-mono text-sm font-bold text-sky-300">Kotlin</span>
+              <span class="text-xs text-slate-400">簡潔・ラムダ式</span>
+            </div>
+            <pre class="p-4 text-[13px] leading-relaxed overflow-auto flex-1 text-slate-200"><code><span class="tok-fn">repeat</span>(<span class="tok-num">3</span>) {
+    <span class="tok-fn">println</span>(<span class="tok-str">"Hello"</span>)
+}
+
+<span class="tok-kw">val</span> evens = <span class="tok-fn">listOf</span>(<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>)
+    .<span class="tok-fn">filter</span> { it % <span class="tok-num">2</span> == <span class="tok-num">0</span> }</code></pre>
+          </div>
+
+          <!-- Ruby (Highlight) -->
+          <div class="rounded-2xl bg-slate-900 border-2 border-ruby-500/70 flex flex-col overflow-hidden shadow-lg shadow-ruby-500/15">
+            <div class="px-4 py-2.5 bg-rose-950/70 border-b border-ruby-500/40 flex items-center justify-between">
+              <span class="font-mono text-sm font-bold text-ruby-300">Ruby ★</span>
+              <span class="text-xs text-rose-200">自然言語っぽさ</span>
+            </div>
+            <pre class="p-4 text-[13px] leading-relaxed overflow-auto flex-1 text-slate-100"><code><span class="tok-cm"># 数値 3 のメソッドを呼ぶ！</span>
+<span class="tok-num">3</span>.<span class="tok-ruby">times</span> { <span class="tok-fn">puts</span> <span class="tok-str">"Hello"</span> }
+
+<span class="tok-cm"># 述語メソッドは ? で終わる</span>
+evens = [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>]
+    .<span class="tok-ruby">select</span> { |n| n.<span class="tok-ruby">even?</span> }</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 9: 【ハイライト①】強すぎる自由：オープンクラス (2.0分)
+      ========================================================= -->
+      <section class="slide" data-title="ハイライト①：オープンクラス" data-time="2.0分"
+        data-note="今回調べてみて自分が一番ビビったのがこれです。『オープンクラス』といって、Rubyのクラスは定義が終わった後でも開いて中身を書き足せます。なんと標準のStringクラスにすら自分でメソッドを生やしたり上書きできるんです。JavaやKotlinの感覚からすると『標準クラス勝手に変えて大丈夫なの！？』とちょっと怖くなりますよね。">
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">08 / HIGHLIGHT (1/2)</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">調べて一番ビビった機能：既存の標準クラスすら書き換えられる</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-xs font-mono text-amber-300">目安 2.0分</span>
+        </div>
+
+        <div class="grid grid-cols-12 gap-6 flex-1 min-h-0">
+          <!-- 左カラム -->
+          <div class="col-span-7 flex flex-col justify-between gap-3.5">
+            <ul class="space-y-2 text-base text-slate-200">
+              <li class="flex items-start gap-2">
+                <span class="text-ruby-400 font-bold">▸</span>
+                <span>Rubyのクラスは<strong class="text-white">「開いている（オープンクラス）」</strong>＝定義後でも中身を後から書き足せる</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="text-ruby-400 font-bold">▸</span>
+                <span>言語標準の <code class="text-ruby-300 bg-slate-800 px-1.5 rounded">String</code> や <code class="text-ruby-300 bg-slate-800 px-1.5 rounded">Integer</code> にすら自作メソッドを追加・上書き可能（モンキーパッチ）</span>
+              </li>
+            </ul>
+
+            <!-- コードパネル -->
+            <div class="rounded-xl bg-slate-950 border border-ruby-500/40 overflow-hidden shadow-lg">
+              <div class="px-4 py-1.5 bg-slate-800/90 border-b border-slate-700 text-xs font-mono text-ruby-300">
+                open_class_example.rb
+              </div>
+              <pre class="p-4 text-[13.5px] leading-relaxed text-slate-100"><code><span class="tok-cm"># 標準の String クラスを開いて拡張！</span>
+<span class="tok-kw">class</span> <span class="tok-type">String</span>
+  <span class="tok-kw">def</span> <span class="tok-ruby">shout</span>
+    <span class="tok-str">"#{self.upcase}!!!"</span>
+  <span class="tok-kw">end</span>
+<span class="tok-kw">end</span>
+
+<span class="tok-fn">puts</span> <span class="tok-str">"hello ruby"</span>.<span class="tok-ruby">shout</span>
+<span class="tok-cm"># =&gt; "HELLO RUBY!!!"</span></code></pre>
+            </div>
+
+            <!-- 衝撃ポイント吹き出し -->
+            <div class="p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/50 flex items-center gap-3">
+              <span class="text-2xl shrink-0">😱</span>
+              <p class="text-sm text-amber-100 font-medium leading-snug">
+                Java / Kotlinの感覚だと<strong class="text-amber-300">「え、標準クラスを勝手に書き換えて大丈夫なの！？」</strong>とちょっと怖くなるレベルの自由度
+              </p>
+            </div>
+          </div>
+
+          <!-- 右カラム：オープンクラスのイラスト -->
+          <div class="col-span-5 flex flex-col">
+            <div class="relative flex-1 rounded-2xl overflow-hidden border border-amber-400/35 shadow-2xl bg-slate-900">
+              <img
+                src="watermarked_img_4569674064102457998.jpg"
+                alt="開かれるクラス構造のイメージ"
+                onerror="this.src='https://placehold.co/600x700/1e293b/fbbf24?text=Open+Class'"
+                class="w-full h-full object-cover"
+              />
+              <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent p-5">
+                <div class="text-xs font-mono text-amber-400">METAPROGRAMMING</div>
+                <div class="text-sm font-medium text-slate-200 mt-0.5">実行時にクラス定義そのものを自在に拡張できる</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 10: 【ハイライト②】Kotlin拡張関数との違い＆Railsの魔法 (1.5分)
+      ========================================================= -->
+      <section class="slide" data-title="ハイライト②：Kotlinとの違い＆Railsの魔法" data-time="1.5分"
+        data-note="『それってKotlinの拡張関数と似てない？』と思った方もいるかもしれません。見た目は似ていますが、Kotlinはコンパイル時に静的に解決される安全な仕組みなのに対し、Rubyは実行時にクラス定義そのものを書き換えます。そして実はRailsで有名な『3.days.ago』のような魔法みたいな書き味も、この仕組みの上に成り立っているんです！">
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">09 / HIGHLIGHT (2/2)</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">Railsの「魔法みたいな書き味」は、この自由さの上に成り立つ</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.5分</span>
+        </div>
+
+        <!-- 上段2カラム対比 -->
+        <div class="grid grid-cols-2 gap-5 mb-5">
+          <div class="p-5 rounded-2xl bg-slate-800/75 border border-sky-500/40">
+            <div class="text-xs font-mono text-sky-400 font-bold mb-1">KOTLIN EXTENSION FUNCTIONS</div>
+            <h3 class="text-xl font-bold text-white mb-2">Kotlinの拡張関数</h3>
+            <p class="text-sm text-slate-200 leading-relaxed">
+              コンパイル時に<strong class="text-sky-300">静的に解決される安全な仕組み</strong>。元のクラス自体は変更せず、裏では静的メソッド呼び出しに変換される。
+            </p>
+          </div>
+          <div class="p-5 rounded-2xl bg-slate-800/75 border border-ruby-500/50">
+            <div class="text-xs font-mono text-ruby-400 font-bold mb-1">RUBY OPEN CLASSES</div>
+            <h3 class="text-xl font-bold text-white mb-2">Rubyのオープンクラス</h3>
+            <p class="text-sm text-slate-200 leading-relaxed">
+              実行時に<strong class="text-ruby-300">クラス定義そのものを書き換える</strong>。影響範囲がアプリ全体に及び、既存メソッドの上書きすら可能。
+            </p>
+          </div>
+        </div>
+
+        <!-- 下段インパクトボックス（伏線回収） -->
+        <div class="flex-1 rounded-2xl bg-gradient-to-br from-rose-950/60 via-slate-900 to-slate-900 border-2 border-ruby-500/50 p-6 flex flex-col justify-between shadow-xl">
+          <div class="flex items-center justify-between gap-6">
+            <div class="flex-1 text-center p-4 rounded-xl bg-slate-950/80 border border-ruby-500/30">
+              <div class="font-mono text-3xl font-black text-ruby-400 tracking-tight">3.days.ago</div>
+              <div class="text-xs text-slate-400 mt-1.5">＝ 3日前の日時を取得（Integerを拡張！）</div>
+            </div>
+            <div class="flex-1 text-center p-4 rounded-xl bg-slate-950/80 border border-ruby-500/30">
+              <div class="font-mono text-3xl font-black text-ruby-400 tracking-tight">"user".pluralize</div>
+              <div class="text-xs text-slate-400 mt-1.5">＝ "users" に複数形化（Stringを拡張！）</div>
+            </div>
+          </div>
+
+          <p class="text-base text-slate-200 leading-relaxed mt-4">
+            Rails（ActiveSupport）で有名な自然言語のような書き味も、このメタプログラミングの賜物。圧倒的に読みやすい反面、<strong class="text-amber-300">「どこで定義されたか追いづらい」</strong>悩みは <strong class="text-sky-300">SpringのDI・アノテーションの魔法</strong> と少し似ている。
+          </p>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 11: 理解の境界線 (1.5分)
+      ========================================================= -->
+      <section class="slide" data-title="理解の境界線" data-time="1.5分"
+        data-note="最後に、今回の勉強会の趣旨でもある『ここまで分かった・ここから先はまだ分からない』の境界線を共有します。Rubyの設計思想や魅力は掴めましたが、自分たちが作っている認証基盤のような堅牢性重視のシステムで、動的型付けやオープンクラスの怖さを現場でどう制御しているのかはまだ分からないので、今後の宿題にしたいです。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-emerald-400">10 / BOUNDARY OF UNDERSTANDING</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">ここまで分かった ／ ここから先はまだ分からない</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 1.5分</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-6 flex-1 min-h-0">
+          <!-- 左：分かったこと (Emerald) -->
+          <div class="p-6 rounded-2xl bg-emerald-950/25 border-2 border-emerald-500/45 flex flex-col">
+            <div class="flex items-center gap-3 mb-5">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 text-xl font-bold">
+                ✓
+              </div>
+              <div>
+                <div class="text-xs font-mono text-emerald-400 uppercase">Understood</div>
+                <h3 class="text-xl font-extrabold text-white">ここまで分かったこと</h3>
+              </div>
+            </div>
+            <ul class="space-y-4 text-base text-slate-200 leading-relaxed">
+              <li class="flex items-start gap-3">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 mt-2.5 shrink-0"></span>
+                <span>Rubyは<strong class="text-emerald-300">「人間の楽しさ」</strong>と<strong class="text-emerald-300">「Railsの爆速開発」</strong>に振り切った言語であること</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 mt-2.5 shrink-0"></span>
+                <span>コンパイラで守るJava/Kotlinに対し、<strong class="text-white">プログラマを信頼して強い自由を渡す</strong>対照的な設計思想</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 mt-2.5 shrink-0"></span>
+                <span>Railsの規約（CoC）やメタプログラミングの便利さと、その裏にあるトレードオフ</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- 右：まだ分からないこと (Amber) -->
+          <div class="p-6 rounded-2xl bg-amber-950/25 border-2 border-amber-500/45 flex flex-col">
+            <div class="flex items-center gap-3 mb-5">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400 text-xl font-bold">
+                ?
+              </div>
+              <div>
+                <div class="text-xs font-mono text-amber-400 uppercase">Still Exploring</div>
+                <h3 class="text-xl font-extrabold text-white">ここから先はまだ分からないこと</h3>
+              </div>
+            </div>
+            <ul class="space-y-4 text-base text-slate-200 leading-relaxed">
+              <li class="flex items-start gap-3">
+                <span class="w-2 h-2 rounded-full bg-amber-400 mt-2.5 shrink-0"></span>
+                <span>自分たちの<strong class="text-amber-300">「認証基盤」</strong>のような堅牢性重視のシステムをRubyで作る場合、動的型付けやオープンクラスの怖さを現場でどう制御しているのか？（テスト文化・RBS等の型チェックの実態）</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="w-2 h-2 rounded-full bg-amber-400 mt-2.5 shrink-0"></span>
+                <span>大規模化・高トラフィックになったときの、<strong class="text-white">JVMと比較した実行性能や並行処理</strong>のリアルな制約</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 12: まとめ (0.5分)
+      ========================================================= -->
+      <section class="slide" data-title="まとめ" data-time="0.5分"
+        data-note="まとめです。Rubyは書く楽しさ・Railsの規約・強すぎる自由が絡み合った面白い言語でした。逆の思想を覗くことで、普段当たり前だった静的型付けやSpring Bootの良さも再発見できました。ご清聴ありがとうございました！もしRubyを書いたことがある方や感想があればぜひ教えてください。">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-ruby-400">11 / SUMMARY</span>
+            <h2 class="text-3xl font-extrabold text-white mt-1">逆の思想を知ると、普段のJava / Kotlinも見えてくる</h2>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">目安 0.5分</span>
+        </div>
+
+        <!-- 要点3カード -->
+        <div class="grid grid-cols-3 gap-5 mb-7">
+          <div class="p-6 rounded-2xl bg-slate-800/80 border border-ruby-500/40 flex flex-col">
+            <span class="text-3xl font-black font-mono text-ruby-400 mb-3">01</span>
+            <p class="text-base text-slate-100 leading-relaxed font-medium">
+              Rubyは「書く楽しさ」「Railsの規約」「強すぎる自由（メタプログラミング）」が絡み合った面白い言語だった。
+            </p>
+          </div>
+          <div class="p-6 rounded-2xl bg-slate-800/80 border border-sky-500/40 flex flex-col">
+            <span class="text-3xl font-black font-mono text-sky-400 mb-3">02</span>
+            <p class="text-base text-slate-100 leading-relaxed font-medium">
+              違う思想を覗くことで、普段当たり前だった「静的型付けの安心感」や「Spring Bootの規約」の意味も再発見できた。
+            </p>
+          </div>
+          <div class="p-6 rounded-2xl bg-slate-800/80 border border-emerald-500/40 flex flex-col">
+            <span class="text-3xl font-black font-mono text-emerald-400 mb-3">03</span>
+            <p class="text-base text-slate-100 leading-relaxed font-medium">
+              気になった人は、まずRailsの <code class="text-ruby-300 bg-slate-900 px-1.5 py-0.5 rounded font-mono text-sm">3.days.ago</code> のような独特な書き味を覗いてみると面白いです！
+            </p>
+          </div>
+        </div>
+
+        <!-- クロージングバナー -->
+        <div class="flex-1 rounded-2xl bg-gradient-to-r from-ruby-500/20 via-slate-800/90 to-sky-500/20 border border-slate-700 flex flex-col items-center justify-center text-center p-6">
+          <div class="text-3xl font-black text-white mb-2">ご清聴ありがとうございました！</div>
+          <p class="text-base text-slate-300">
+            質問・感想・<span class="text-ruby-300 font-bold">「Ruby書いたことあるよ！」</span>という話があればぜひ教えてください 🙌
+          </p>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- 発表者ノート（トグル表示） -->
+  <div id="speaker-notes-drawer" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[92vw] max-w-4xl bg-slate-900/95 border border-slate-700 rounded-2xl shadow-2xl p-4 z-40 backdrop-blur-md">
+    <div class="flex items-center justify-between mb-1.5">
+      <span class="text-xs font-mono font-bold text-ruby-400 uppercase tracking-wider">Speaker Notes（トーク目安）</span>
+      <button id="btn-close-notes" class="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-800">閉じる (N)</button>
+    </div>
+    <p id="speaker-notes-text" class="text-sm text-slate-200 leading-relaxed"></p>
+  </div>
+
+  <!-- 下部コントロールバー -->
+  <footer class="h-14 bg-slate-950/95 border-t border-slate-800 px-4 sm:px-6 flex items-center justify-between z-50 shrink-0">
+    <!-- 左：ナビゲーション＆ページ番号 -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <button id="btn-prev" title="前のスライド (←)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition disabled:opacity-40">
+        ← 前へ
+      </button>
+      <button id="btn-next" title="次のスライド (→ / Space)" class="px-3 py-1.5 rounded-lg bg-ruby-500 hover:bg-ruby-400 text-white text-sm font-bold transition disabled:opacity-40">
+        次へ →
+      </button>
+      <div class="ml-1 flex items-center gap-2 text-xs sm:text-sm font-mono text-slate-300">
+        <span id="slide-counter" class="font-bold text-white">1 / 12</span>
+        <span id="slide-time-badge" class="hidden sm:inline-block px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400 text-xs">目安 0.5分</span>
+      </div>
+    </div>
+
+    <!-- 中央：15分タイマー -->
+    <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1 rounded-xl">
+      <button id="btn-timer-mode" title="カウントダウン / カウントアップ切替" class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 hover:text-white">
+        DOWN
+      </button>
+      <span id="timer-display" class="font-mono text-sm sm:text-base font-bold text-emerald-400 w-14 text-center">15:00</span>
+      <button id="btn-timer-toggle" class="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">開始</button>
+      <button id="btn-timer-reset" title="リセット" class="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white">↺</button>
+    </div>
+
+    <!-- 右：機能ボタン -->
+    <div class="flex items-center gap-2">
+      <button id="btn-notes" title="発表者ノート (N)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
+        📝 ノート
+      </button>
+      <button id="btn-grid" title="スライド一覧 (G)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
+        ⊞ 一覧
+      </button>
+      <button id="btn-fullscreen" title="フルスクリーン (F)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
+        ⛶ 全画面
+      </button>
+    </div>
+  </footer>
+
+  <!-- スライド一覧モーダル -->
+  <div id="grid-modal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex flex-col p-6 sm:p-10">
+    <div class="flex items-center justify-between mb-6 max-w-6xl w-full mx-auto">
+      <h2 class="text-xl font-bold text-white">スライド一覧（クリックで移動）</h2>
+      <button id="btn-close-grid" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm">閉じる (Esc)</button>
+    </div>
+    <div id="grid-container" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-w-6xl w-full mx-auto overflow-y-auto pb-8">
+      <!-- JSで動的生成 -->
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const totalSlides = slides.length;
+      let currentIndex = 0;
+
+      // DOM要素
+      const stageWrapper = document.getElementById('stage-wrapper');
+      const slideStage = document.getElementById('slide-stage');
+      const progressBar = document.getElementById('progress-bar');
+      const slideCounter = document.getElementById('slide-counter');
+      const slideTimeBadge = document.getElementById('slide-time-badge');
+      const btnPrev = document.getElementById('btn-prev');
+      const btnNext = document.getElementById('btn-next');
+      const btnNotes = document.getElementById('btn-notes');
+      const btnCloseNotes = document.getElementById('btn-close-notes');
+      const notesDrawer = document.getElementById('speaker-notes-drawer');
+      const notesText = document.getElementById('speaker-notes-text');
+      const btnGrid = document.getElementById('btn-grid');
+      const btnCloseGrid = document.getElementById('btn-close-grid');
+      const gridModal = document.getElementById('grid-modal');
+      const gridContainer = document.getElementById('grid-container');
+      const btnFullscreen = document.getElementById('btn-fullscreen');
+
+      // 16:9 レスポンシブスケーリング
+      function scaleStage() {
+        const padding = 24;
+        const availW = stageWrapper.clientWidth - padding;
+        const availH = stageWrapper.clientHeight - padding;
+        const scale = Math.min(availW / 1280, availH / 720, 1.35);
+        slideStage.style.transform = `scale(${Math.max(scale, 0.2)})`;
+      }
+
+      // スライド切り替え
+      function goToSlide(index) {
+        if (index < 0 || index >= totalSlides) return;
+        const prevSlide = slides[currentIndex];
+        currentIndex = index;
+
+        slides.forEach((s, i) => {
+          s.classList.remove('active', 'prev-exit');
+          if (i === currentIndex) {
+            s.classList.add('active');
+          } else if (s === prevSlide) {
+            s.classList.add('prev-exit');
+          }
+        });
+
+        // UI更新
+        slideCounter.textContent = `${currentIndex + 1} / ${totalSlides}`;
+        const activeSlide = slides[currentIndex];
+        slideTimeBadge.textContent = `目安 ${activeSlide.dataset.time || ''}`;
+        notesText.textContent = activeSlide.dataset.note || 'ノートはありません。';
+        progressBar.style.width = `${((currentIndex + 1) / totalSlides) * 100}%`;
+
+        btnPrev.disabled = currentIndex === 0;
+        btnNext.disabled = currentIndex === totalSlides - 1;
+      }
+
+      // 一覧グリッド生成
+      function renderGrid() {
+        gridContainer.innerHTML = '';
+        slides.forEach((slide, idx) => {
+          const card = document.createElement('button');
+          const isActive = idx === currentIndex;
+          card.className = `text-left p-4 rounded-xl border transition flex flex-col justify-between h-28 ${
+            isActive
+              ? 'bg-ruby-500/20 border-ruby-400 text-white'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-600 text-slate-300'
+          }`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between w-full">
+              <span class="font-mono text-xs font-bold ${isActive ? 'text-ruby-300' : 'text-slate-500'}">SLIDE ${idx + 1}</span>
+              <span class="font-mono text-[11px] text-slate-400">${slide.dataset.time || ''}</span>
+            </div>
+            <div class="font-bold text-sm line-clamp-2 mt-1">${slide.dataset.title || ''}</div>
+          `;
+          card.addEventListener('click', () => {
+            goToSlide(idx);
+            gridModal.classList.add('hidden');
+          });
+          gridContainer.appendChild(card);
+        });
+      }
+
+      // タイマー機能 (15分 = 900秒)
+      const INITIAL_SECONDS = 15 * 60;
+      let timerMode = 'down'; // 'down' | 'up'
+      let timerSeconds = INITIAL_SECONDS;
+      let timerInterval = null;
+
+      const timerDisplay = document.getElementById('timer-display');
+      const btnTimerMode = document.getElementById('btn-timer-mode');
+      const btnTimerToggle = document.getElementById('btn-timer-toggle');
+      const btnTimerReset = document.getElementById('btn-timer-reset');
+
+      function updateTimerUI() {
+        const absSec = Math.abs(timerSeconds);
+        const m = String(Math.floor(absSec / 60)).padStart(2, '0');
+        const s = String(absSec % 60).padStart(2, '0');
+        timerDisplay.textContent = `${timerSeconds < 0 ? '-' : ''}${m}:${s}`;
+
+        if (timerMode === 'down' && timerSeconds <= 60) {
+          timerDisplay.className = 'font-mono text-sm sm:text-base font-bold text-ruby-400 w-14 text-center';
+        } else if (timerMode === 'down' && timerSeconds <= 180) {
+          timerDisplay.className = 'font-mono text-sm sm:text-base font-bold text-amber-400 w-14 text-center';
+        } else {
+          timerDisplay.className = 'font-mono text-sm sm:text-base font-bold text-emerald-400 w-14 text-center';
+        }
+      }
+
+      function stopTimer() {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        btnTimerToggle.textContent = '開始';
+      }
+
+      btnTimerToggle.addEventListener('click', () => {
+        if (timerInterval) {
+          stopTimer();
+        } else {
+          btnTimerToggle.textContent = '一時停止';
+          timerInterval = setInterval(() => {
+            timerSeconds += timerMode === 'down' ? -1 : 1;
+            updateTimerUI();
+          }, 1000);
+        }
+      });
+
+      btnTimerReset.addEventListener('click', () => {
+        stopTimer();
+        timerSeconds = timerMode === 'down' ? INITIAL_SECONDS : 0;
+        updateTimerUI();
+      });
+
+      btnTimerMode.addEventListener('click', () => {
+        stopTimer();
+        timerMode = timerMode === 'down' ? 'up' : 'down';
+        btnTimerMode.textContent = timerMode.toUpperCase();
+        timerSeconds = timerMode === 'down' ? INITIAL_SECONDS : 0;
+        updateTimerUI();
+      });
+
+      // イベントリスナー
+      btnPrev.addEventListener('click', () => goToSlide(currentIndex - 1));
+      btnNext.addEventListener('click', () => goToSlide(currentIndex + 1));
+
+      btnNotes.addEventListener('click', () => notesDrawer.classList.toggle('hidden'));
+      btnCloseNotes.addEventListener('click', () => notesDrawer.classList.add('hidden'));
+
+      btnGrid.addEventListener('click', () => {
+        renderGrid();
+        gridModal.classList.remove('hidden');
+      });
+      btnCloseGrid.addEventListener('click', () => gridModal.classList.add('hidden'));
+
+      btnFullscreen.addEventListener('click', () => {
+        try {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen();
+          } else {
+            document.exitFullscreen();
+          }
+        } catch (e) {
+          console.warn('Fullscreen not supported:', e);
+        }
+      });
+
+      // キーボード操作
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          gridModal.classList.add('hidden');
+          notesDrawer.classList.add('hidden');
+          return;
+        }
+        if (!gridModal.classList.contains('hidden')) return;
+
+        switch (e.key) {
+          case 'ArrowRight':
+          case ' ':
+          case 'PageDown':
+            e.preventDefault();
+            goToSlide(currentIndex + 1);
+            break;
+          case 'ArrowLeft':
+          case 'PageUp':
+            e.preventDefault();
+            goToSlide(currentIndex - 1);
+            break;
+          case 'Home':
+            e.preventDefault();
+            goToSlide(0);
+            break;
+          case 'End':
+            e.preventDefault();
+            goToSlide(totalSlides - 1);
+            break;
+          case 'n':
+          case 'N':
+            notesDrawer.classList.toggle('hidden');
+            break;
+          case 'g':
+          case 'G':
+            renderGrid();
+            gridModal.classList.toggle('hidden');
+            break;
+          case 'f':
+          case 'F':
+            btnFullscreen.click();
+            break;
+        }
+      });
+
+      // 初期化
+      window.addEventListener('resize', scaleStage);
+      window.addEventListener('load', () => {
+        scaleStage();
+        goToSlide(0);
+        updateTimerUI();
+      });
+      scaleStage();
+      goToSlide(0);
+      updateTimerUI();
+    })();
+  </script>
+</body>
+</html>
